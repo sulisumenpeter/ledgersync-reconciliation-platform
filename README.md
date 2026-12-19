@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# LedgerSync | Reconciliation dashboard
 
-## Getting Started
+A finance analyst needs to know which transactions still require attention. LedgerSync reads reconciliation records from Airtable, counts the exceptions and surfaces recent cases alongside the match rate.
 
-First, run the development server:
+## Architecture
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```mermaid
+flowchart TD
+    A[Airtable] -->|Timestamp descending| B[Next.js dashboard]
+    B --> C[Match rate and counts]
+    B --> D[Recent exceptions]
+    E[Static sample series] --> F[Trend chart]
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Implementation decisions
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**Read current records on the server.** The [Airtable adapter](src/lib/airtable.ts) uses a bearer token and disables fetch caching. Each fresh dashboard read depends on Airtable availability. An unsuccessful HTTP response produces an empty record set, so check server logs before interpreting zero transactions as an empty ledger.
 
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+**Make the counting rule explicit.** The [dashboard](src/app/%28dashboard%29/dashboard/page.tsx) counts only an exact `Matched` status as a match. Missing and unfamiliar statuses count as exceptions. It calculates the percentage over the returned page of records. Larger ledgers need pagination for a complete total.
 
-## Learn More
+**Separate current counts from historical trends.** The [trend chart](src/components/dashboard/ReconciliationTrendChart.tsx) uses an embedded series. A historical reporting implementation would need dated snapshots or equivalent event history.
 
-To learn more about Next.js, take a look at the following resources:
+## Run locally
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Use Node.js 22 and npm from the repository root. Set `AIRTABLE_BASE_ID` and `AIRTABLE_ACCESS_TOKEN` in `.env.local`. Point the dashboard’s table ID at a test table with `Timestamp` and `Match Status` fields.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
+```sh
+npm install
+npm run dev
+```
 
-## Deploy on Vercel
+Open [the dashboard](http://localhost:3000/dashboard) with three test rows. Give two the status `Matched` and leave one blank. Expect two matches, one exception and a 66.7% match rate.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+Run `npm run build` to check the production build.
